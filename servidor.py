@@ -25,6 +25,17 @@ HOST_IPS=ips()
 def token(): return secrets.token_urlsafe(24)
 def now(): return time.monotonic()
 def fail(msg): raise ValueError(msg)
+def check_password(d):
+    if not HOST_PASSWORD or not secrets.compare_digest(str(d.get('password','')).encode(), HOST_PASSWORD.encode()): fail('Senha do professor incorreta.')
+
+def validate_questions(questions):
+    if not isinstance(questions,list) or not 1<=len(questions)<=200: fail('O questionário deve ter de 1 a 200 questões.')
+    clean=[]
+    for i,q in enumerate(questions,1):
+        if not isinstance(q,list) or len(q)!=3 or not isinstance(q[0],str) or not q[0].strip() or len(q[0])>1000 or not isinstance(q[1],list) or len(q[1])!=4 or any(not isinstance(x,str) or not x.strip() or len(x)>400 for x in q[1]) or type(q[2])!=int or q[2] not in range(4): fail(f'Questão {i} inválida.')
+        clean.append([q[0].strip(),[x.strip() for x in q[1]],q[2]])
+    return clean
+
 def reveal(r):
     if r['phase']!='question': return
     r['phase']='reveal'; q=r['questions'][r['index']]; correct=q[2]
@@ -47,7 +58,7 @@ def next_question(r):
 
 def state(r, role, t=None):
     tick(r); phase=r['phase']; q=r['questions'][r['index']] if 0<=r['index']<len(r['questions']) else None
-    out=dict(phase=phase,pin=r['pin'],total=len(r['questions']),number=min(r['index']+1,len(r['questions'])),duration=r['duration'],remaining=max(0,r['deadline']-now()) if phase=='question' and r['deadline'] is not None else None,teams=sorted([dict(name=x['name'],score=x['score'],correct=x['correct'],answered=x.get('answer') is not None,earned=x.get('earned',0)) for x in r['teams'].values()],key=lambda x:-x['score']),count=len(r['teams']))
+    out=dict(title=r.get('title','Matemática Aplicada à Mecânica'),phase=phase,pin=r['pin'],total=len(r['questions']),number=min(r['index']+1,len(r['questions'])),duration=r['duration'],remaining=max(0,r['deadline']-now()) if phase=='question' and r['deadline'] is not None else None,teams=sorted([dict(name=x['name'],score=x['score'],correct=x['correct'],answered=x.get('answer') is not None,earned=x.get('earned',0)) for x in r['teams'].values()],key=lambda x:-x['score']),count=len(r['teams']))
     if role=='host': out['links']=[]
     if q and phase in ('question','reveal'): out.update(question=q[0],options=q[1])
     if q and phase=='reveal': out['correct']=q[2]; out['distribution']=[sum(x.get('answer')==i for x in r['teams'].values()) for i in range(4)]
@@ -81,17 +92,28 @@ class Handler(BaseHTTPRequestHandler):
         global ROOM
         try:
             length=int(self.headers.get('Content-Length','0'))
-            if length>10000: fail('Solicitação muito grande.')
+            if length<0 or length>2000000: fail('Solicitação muito grande.')
             d=json.loads(self.rfile.read(length)); action=d.get('action'); tok=d.get('token','')
             with LOCK:
-                if action=='create':
-                    if not HOST_PASSWORD or not secrets.compare_digest(str(d.get('password','')).encode(), HOST_PASSWORD.encode()): fail('Senha do professor incorreta.')
+                if action=='library':
+                    check_password(d)
+                    result={'questions':BANK}
+                elif action=='create':
+                    check_password(d)
                     if ROOM and ROOM['phase']!='finished' and tok!=ROOM['host']: fail('Já existe uma sala ativa. Encerre a partida na aba original do professor.')
                     duration=int(d.get('duration',20))
                     if duration not in (0,10,15,20,30): fail('Tempo inválido.')
-                    questions=BANK.copy()
+                    questions=validate_questions(d.get('questions',BANK))
+                    count=d.get('count',len(questions))
+                    if type(count)!=int or not 1<=count<=len(questions): fail('Quantidade de perguntas inválida.')
                     if d.get('shuffle'): random.shuffle(questions)
-                    ROOM=dict(host=token(),pin=str(secrets.randbelow(900000)+100000),phase='lobby',teams={},questions=questions,index=-1,duration=duration,speed=bool(d.get('speed')),deadline=None)
+                    questions=questions[:count]
+                    if d.get('shuffle_options'):
+                        for q in questions:
+                            indices=list(range(4)); random.shuffle(indices)
+                            q[1]=[q[1][i] for i in indices]; q[2]=indices.index(q[2])
+                    title=str(d.get('title','Matemática Aplicada à Mecânica')).strip()[:100] or 'Questionário' 
+                    ROOM=dict(title=title,host=token(),pin=str(secrets.randbelow(900000)+100000),phase='lobby',teams={},questions=questions,index=-1,duration=duration,speed=bool(d.get('speed')),deadline=None)
                     result={'token':ROOM['host'],'state':state(ROOM,'host')}
                 elif action=='join':
                     if not ROOM or d.get('pin')!=ROOM['pin']: fail('PIN incorreto. Confira o código no projetor.')
