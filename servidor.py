@@ -10,6 +10,18 @@ LOCK=threading.RLock()
 ROOM=None
 PORT=int(os.environ.get("PORT", "8765"))
 HOST_PASSWORD=os.environ.get("HOST_PASSWORD", "")
+MASCOTS=['robot', 'dragon', 'lion', 'dino', 'ninja', 'astronaut', 'wolf', 'fox', 'tiger', 'shark', 'eagle', 'alien', 'bear', 'panda', 'owl', 'octopus', 'cat', 'dog', 'unicorn', 'frog', 'penguin', 'gorilla', 'raccoon', 'rabbit']
+COLORS=['blue', 'red', 'yellow', 'green', 'purple', 'orange', 'pink', 'gray']
+
+def appearance(r,d,t=None):
+    occupied={v['mascot'] for v in r['teams'].values() if v is not t}
+    mascot=d.get('mascot')
+    color=d.get('color', t['color'] if t else 'blue')
+    if mascot is None: mascot=t['mascot'] if t else next((m for m in MASCOTS if m not in occupied),None)
+    if mascot not in MASCOTS or color not in COLORS: fail('Escolha um personagem e uma cor válidos.')
+    if mascot in occupied: fail('Este personagem já foi escolhido. Selecione outro.')
+    return dict(mascot=mascot,color=color)
+
 
 def ips():
     found=[]
@@ -58,11 +70,11 @@ def next_question(r):
 
 def state(r, role, t=None):
     tick(r); phase=r['phase']; q=r['questions'][r['index']] if 0<=r['index']<len(r['questions']) else None
-    out=dict(title=r.get('title','Matemática Aplicada à Mecânica'),phase=phase,pin=r['pin'],total=len(r['questions']),number=min(r['index']+1,len(r['questions'])),duration=r['duration'],remaining=max(0,r['deadline']-now()) if phase=='question' and r['deadline'] is not None else None,teams=sorted([dict(name=x['name'],score=x['score'],correct=x['correct'],answered=x.get('answer') is not None,earned=x.get('earned',0)) for x in r['teams'].values()],key=lambda x:-x['score']),count=len(r['teams']))
+    out=dict(title=r.get('title','Matemática Aplicada à Mecânica'),phase=phase,pin=r['pin'],total=len(r['questions']),number=min(r['index']+1,len(r['questions'])),duration=r['duration'],remaining=max(0,r['deadline']-now()) if phase=='question' and r['deadline'] is not None else None,teams=sorted([dict(name=x['name'],mascot=x['mascot'],color=x['color'],score=x['score'],correct=x['correct'],answered=x.get('answer') is not None,earned=x.get('earned',0)) for x in r['teams'].values()],key=lambda x:-x['score']),count=len(r['teams']),max_score=len(r['questions'])*(1500 if r['speed'] and r['duration'] else 1000))
     if role=='host': out['links']=[]
     if q and phase in ('question','reveal'): out.update(question=q[0],options=q[1])
     if q and phase=='reveal': out['correct']=q[2]; out['distribution']=[sum(x.get('answer')==i for x in r['teams'].values()) for i in range(4)]
-    if t: out['me']=dict(name=t['name'],score=t['score'],answer=t.get('answer'),earned=t.get('earned',0))
+    if t: out['me']=dict(name=t['name'],mascot=t['mascot'],color=t['color'],score=t['score'],answer=t.get('answer'),earned=t.get('earned',0))
     return out
 
 class Handler(BaseHTTPRequestHandler):
@@ -81,6 +93,12 @@ class Handler(BaseHTTPRequestHandler):
         path=urlsplit(self.path)
         if path.path=='/health': self.send(200,{'ok':True}); return
         if path.path=='/': self.send(200,PAGE,'text/html; charset=utf-8'); return
+        if path.path=='/api/mascots':
+            pin=parse_qs(path.query).get('pin',[''])[0]
+            with LOCK:
+                available=bool(ROOM and ROOM['pin']==pin and ROOM['phase']=='lobby')
+                used=[t['mascot'] for t in ROOM['teams'].values()] if available else []
+            self.send(200,{'available':available,'used':used}); return
         if path.path=='/api/state':
             try:
                 with LOCK:
@@ -122,7 +140,7 @@ class Handler(BaseHTTPRequestHandler):
                     if not name: fail('Digite o nome da equipe.')
                     if len(ROOM['teams'])>=6: fail('A sala já tem seis equipes.')
                     if any(t['name'].casefold()==name.casefold() for t in ROOM['teams'].values()): fail('Esse nome já está em uso.')
-                    k=token(); t=dict(name=name,score=0,correct=0,answer=None,earned=0); ROOM['teams'][k]=t; result={'token':k,'state':state(ROOM,'team',t)}
+                    k=token(); t=dict(name=name,score=0,correct=0,answer=None,earned=0,**appearance(ROOM,d)); ROOM['teams'][k]=t; result={'token':k,'state':state(ROOM,'team',t)}
                 else:
                     role,t=self.auth(tok); r=ROOM; tick(r)
                     if action=='answer':
@@ -131,6 +149,9 @@ class Handler(BaseHTTPRequestHandler):
                         a=d.get('choice')
                         if type(a)!=int or a not in range(4): fail('Alternativa inválida.')
                         t['answer']=a; t['elapsed']=now()-r['started']; tick(r)
+                    elif action=='appearance':
+                        if role!='team' or r['phase']!='lobby': fail('A personalização só pode ser alterada antes da competição.')
+                        t.update(appearance(r,d,t))
                     elif role!='host': fail('Apenas o professor pode fazer isso.')
                     elif action=='start' and r['phase']=='lobby':
                         if not r['teams']: fail('Aguarde pelo menos uma equipe.')
