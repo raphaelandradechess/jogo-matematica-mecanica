@@ -1,0 +1,15 @@
+MATEMÁTICA APLICADA À MECÂNICA — VERSÃO ONLINE
+
+Publicação no Render (plano gratuito):
+1. Crie uma conta em https://github.com e um repositório novo, de preferência privado.
+2. Envie os arquivos desta pasta diretamente à raiz do repositório (não o ZIP).
+3. Entre em https://dashboard.render.com/ e conecte sua conta GitHub.
+4. New > Blueprint. Selecione o repositório. O render.yaml configura a aplicação.
+5. Defina HOST_PASSWORD com uma senha forte, exclusiva do professor.
+6. Confirme o plano Free antes de criar o serviço. Aguarde o status Live.
+7. Abra o endereço HTTPS exibido pelo Render. Clique em Acesso do professor, digite a senha e crie a sala.
+8. Os alunos abrem o mesmo endereço, digitam o PIN e o nome da equipe. Podem usar 4G/5G ou redes Wi-Fi distintas.
+
+O aplicativo não exige Python instalado no computador da escola após a publicação.
+30 questões, até seis equipes, cronômetro e ranking.
+Uma sala por instância; os dados ficam em memória e podem ser perdidos em reinícios ou inatividade da hospedagem gratuita. Teste antes da aula. Não use nomes completos dos alunos, apenas nomes das equipes.

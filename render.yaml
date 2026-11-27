@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: matematica-mecanica
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: python servidor.py
+    healthCheckPath: /health
+    envVars:
+      - key: HOST_PASSWORD
+        sync: false
+      - key: NO_BROWSER
+        value: "1"

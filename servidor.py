@@ -1,0 +1,140 @@
+import json, os, random, secrets, socket, threading, time, webbrowser
+from pathlib import Path
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlsplit, parse_qs
+
+ROOT=Path(__file__).resolve().parent
+BANK=json.loads((ROOT/'perguntas.json').read_text(encoding='utf-8'))
+PAGE=(ROOT/'jogo.html').read_bytes()
+LOCK=threading.RLock()
+ROOM=None
+PORT=int(os.environ.get("PORT", "8765"))
+HOST_PASSWORD=os.environ.get("HOST_PASSWORD", "")
+
+def ips():
+    found=[]
+    try:
+        with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as s:
+            s.connect(('192.0.2.1',80)); found.append(s.getsockname()[0])
+    except OSError: pass
+    try: found+=socket.gethostbyname_ex(socket.gethostname())[2]
+    except OSError: pass
+    return list(dict.fromkeys(x for x in found if not x.startswith('127.') and x!='0.0.0.0'))
+
+HOST_IPS=ips()
+def token(): return secrets.token_urlsafe(24)
+def now(): return time.monotonic()
+def fail(msg): raise ValueError(msg)
+def reveal(r):
+    if r['phase']!='question': return
+    r['phase']='reveal'; q=r['questions'][r['index']]; correct=q[2]
+    for t in r['teams'].values():
+        a=t.get('answer'); pts=0
+        if a is not None and a==correct:
+            ratio=max(0,min(1,1-t['elapsed']/r['duration'])) if r['duration'] else 0
+            pts=1000+round(500*ratio) if r['speed'] and r['duration'] else 1000
+            t['score']+=pts; t['correct']+=1
+        t['earned']=pts
+
+def tick(r):
+    if r['phase']=='question' and ((r['deadline'] is not None and now()>=r['deadline']) or (r['teams'] and all(t.get('answer') is not None for t in r['teams'].values()))): reveal(r)
+
+def next_question(r):
+    r['index']+=1
+    if r['index']>=len(r['questions']): r['phase']='finished'; return
+    r['phase']='question'; r['started']=now(); r['deadline']=r['started']+r['duration'] if r['duration'] else None
+    for t in r['teams'].values(): t.update(answer=None,elapsed=0,earned=0)
+
+def state(r, role, t=None):
+    tick(r); phase=r['phase']; q=r['questions'][r['index']] if 0<=r['index']<len(r['questions']) else None
+    out=dict(phase=phase,pin=r['pin'],total=len(r['questions']),number=min(r['index']+1,len(r['questions'])),duration=r['duration'],remaining=max(0,r['deadline']-now()) if phase=='question' and r['deadline'] is not None else None,teams=sorted([dict(name=x['name'],score=x['score'],correct=x['correct'],answered=x.get('answer') is not None,earned=x.get('earned',0)) for x in r['teams'].values()],key=lambda x:-x['score']),count=len(r['teams']))
+    if role=='host': out['links']=[]
+    if q and phase in ('question','reveal'): out.update(question=q[0],options=q[1])
+    if q and phase=='reveal': out['correct']=q[2]; out['distribution']=[sum(x.get('answer')==i for x in r['teams'].values()) for i in range(4)]
+    if t: out['me']=dict(name=t['name'],score=t['score'],answer=t.get('answer'),earned=t.get('earned',0))
+    return out
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self,*args): pass
+    def send(self,status,data,kind='application/json; charset=utf-8'):
+        if not isinstance(data,bytes): data=json.dumps(data,ensure_ascii=False).encode('utf-8')
+        self.send_response(status); self.send_header('Content-Type',kind); self.send_header('Content-Length',str(len(data))); self.send_header('Cache-Control','no-store'); self.end_headers()
+        try: self.wfile.write(data)
+        except (BrokenPipeError,ConnectionResetError): pass
+    def auth(self, tok):
+        if ROOM is None: fail('Nenhuma sala disponível. Peça ao professor para criar uma sala.')
+        if tok==ROOM['host']: return 'host',None
+        if tok in ROOM['teams']: return 'team',ROOM['teams'][tok]
+        fail('Sessão inválida ou encerrada. Entre novamente.')
+    def do_GET(self):
+        path=urlsplit(self.path)
+        if path.path=='/health': self.send(200,{'ok':True}); return
+        if path.path=='/': self.send(200,PAGE,'text/html; charset=utf-8'); return
+        if path.path=='/api/state':
+            try:
+                with LOCK:
+                    role,t=self.auth(self.headers.get('Authorization','').removeprefix('Bearer ')); result=state(ROOM,role,t)
+                self.send(200,result)
+            except ValueError as e: self.send(400,{'error':str(e)})
+        else: self.send(404,{'error':'Página não encontrada.'})
+    def do_POST(self):
+        global ROOM
+        try:
+            length=int(self.headers.get('Content-Length','0'))
+            if length>10000: fail('Solicitação muito grande.')
+            d=json.loads(self.rfile.read(length)); action=d.get('action'); tok=d.get('token','')
+            with LOCK:
+                if action=='create':
+                    if not HOST_PASSWORD or not secrets.compare_digest(str(d.get('password','')).encode(), HOST_PASSWORD.encode()): fail('Senha do professor incorreta.')
+                    if ROOM and ROOM['phase']!='finished' and tok!=ROOM['host']: fail('Já existe uma sala ativa. Encerre a partida na aba original do professor.')
+                    duration=int(d.get('duration',20))
+                    if duration not in (0,10,15,20,30): fail('Tempo inválido.')
+                    questions=BANK.copy()
+                    if d.get('shuffle'): random.shuffle(questions)
+                    ROOM=dict(host=token(),pin=str(secrets.randbelow(900000)+100000),phase='lobby',teams={},questions=questions,index=-1,duration=duration,speed=bool(d.get('speed')),deadline=None)
+                    result={'token':ROOM['host'],'state':state(ROOM,'host')}
+                elif action=='join':
+                    if not ROOM or d.get('pin')!=ROOM['pin']: fail('PIN incorreto. Confira o código no projetor.')
+                    if ROOM['phase']!='lobby': fail('A partida já começou. Use o mesmo celular para reconectar.')
+                    name=str(d.get('name','')).strip()[:32]
+                    if not name: fail('Digite o nome da equipe.')
+                    if len(ROOM['teams'])>=6: fail('A sala já tem seis equipes.')
+                    if any(t['name'].casefold()==name.casefold() for t in ROOM['teams'].values()): fail('Esse nome já está em uso.')
+                    k=token(); t=dict(name=name,score=0,correct=0,answer=None,earned=0); ROOM['teams'][k]=t; result={'token':k,'state':state(ROOM,'team',t)}
+                else:
+                    role,t=self.auth(tok); r=ROOM; tick(r)
+                    if action=='answer':
+                        if role!='team' or r['phase']!='question' or d.get('number')!=r['index']+1: fail('A questão já foi encerrada ou mudou.')
+                        if t['answer'] is not None: fail('Sua resposta já foi registrada.')
+                        a=d.get('choice')
+                        if type(a)!=int or a not in range(4): fail('Alternativa inválida.')
+                        t['answer']=a; t['elapsed']=now()-r['started']; tick(r)
+                    elif role!='host': fail('Apenas o professor pode fazer isso.')
+                    elif action=='start' and r['phase']=='lobby':
+                        if not r['teams']: fail('Aguarde pelo menos uma equipe.')
+                        next_question(r)
+                    elif action=='reveal' and r['phase']=='question': reveal(r)
+                    elif action=='next' and r['phase']=='reveal': next_question(r)
+                    elif action=='finish' and r['phase'] in ('lobby','question','reveal'):
+                        if r['phase']=='question': reveal(r)
+                        r['phase']='finished'
+                    elif action=='remove' and r['phase']=='lobby':
+                        for k,v in list(r['teams'].items()):
+                            if v['name']==d.get('name'): del r['teams'][k]
+                    else: fail('Comando indisponível nesta etapa.')
+                    result={'state':state(r,role,t)}
+            self.send(200,result)
+        except (ValueError,TypeError,KeyError,AttributeError) as e: self.send(400,{'error':str(e)})
+
+if __name__=='__main__':
+    import sys
+    if len(sys.argv)>1: PORT=int(sys.argv[1])
+    try: server=ThreadingHTTPServer(('0.0.0.0',PORT),Handler)
+    except OSError as e: print('Não foi possível iniciar o servidor:',e); raise SystemExit(1)
+    print(f'Professor: http://127.0.0.1:{PORT}/?host=1',flush=True)
+    for ip in HOST_IPS: print(f'Equipes: http://{ip}:{PORT}/',flush=True)
+    print('Mantenha esta janela aberta durante o jogo. Ctrl+C para encerrar.',flush=True)
+    if not os.environ.get('NO_BROWSER') and not os.environ.get('RENDER'): threading.Timer(.7,lambda:webbrowser.open(f'http://127.0.0.1:{PORT}/?host=1')).start()
+    try: server.serve_forever()
+    except KeyboardInterrupt: pass
+    finally: server.server_close()

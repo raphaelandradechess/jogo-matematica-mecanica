@@ -1,0 +1,302 @@
+[
+  [
+    "Uma barra de aço possui 100 cm de comprimento. Quantos metros ela possui?",
+    [
+      "0,1 m",
+      "1 m",
+      "10 m",
+      "100 m"
+    ],
+    1
+  ],
+  [
+    "Uma peça possui 5 cm de comprimento. Qual é seu comprimento em milímetros?",
+    [
+      "5 mm",
+      "500 mm",
+      "50 mm",
+      "0,5 mm"
+    ],
+    2
+  ],
+  [
+    "Um eixo possui diâmetro de 40 mm. Qual é seu raio?",
+    [
+      "20 mm",
+      "10 mm",
+      "40 mm",
+      "80 mm"
+    ],
+    0
+  ],
+  [
+    "Uma barra de 80 cm foi cortada ao meio. Qual é o comprimento de cada parte?",
+    [
+      "20 cm",
+      "30 cm",
+      "60 cm",
+      "40 cm"
+    ],
+    3
+  ],
+  [
+    "Uma máquina produz 10 peças por minuto. Quantas peças produzirá em 5 minutos?",
+    [
+      "15",
+      "50",
+      "100",
+      "25"
+    ],
+    1
+  ],
+  [
+    "Uma chapa quadrada possui lado de 10 cm. Qual é sua área?",
+    [
+      "20 cm²",
+      "40 cm²",
+      "100 cm²",
+      "200 cm²"
+    ],
+    2
+  ],
+  [
+    "Uma engrenagem possui 30 dentes e outra possui 20 dentes. Quantos dentes elas possuem juntas?",
+    [
+      "50",
+      "40",
+      "60",
+      "10"
+    ],
+    0
+  ],
+  [
+    "Uma peça possui massa de 2 kg. Qual é sua massa em gramas?",
+    [
+      "20 g",
+      "200 g",
+      "20.000 g",
+      "2.000 g"
+    ],
+    3
+  ],
+  [
+    "Uma chapa retangular possui 20 cm de comprimento e 5 cm de largura. Qual é sua área?",
+    [
+      "25 cm²",
+      "100 cm²",
+      "50 cm²",
+      "200 cm²"
+    ],
+    1
+  ],
+  [
+    "Quantos graus possui um ângulo reto?",
+    [
+      "45°",
+      "180°",
+      "90°",
+      "360°"
+    ],
+    2
+  ],
+  [
+    "Uma máquina realiza 100 rotações por minuto. Quantas rotações realizará em 3 minutos?",
+    [
+      "300",
+      "30",
+      "103",
+      "600"
+    ],
+    0
+  ],
+  [
+    "Um furo possui raio de 15 mm. Qual é seu diâmetro?",
+    [
+      "7,5 mm",
+      "15 mm",
+      "45 mm",
+      "30 mm"
+    ],
+    3
+  ],
+  [
+    "Uma barra de 120 mm será dividida em quatro partes iguais. Qual será o comprimento de cada parte?",
+    [
+      "20 mm",
+      "30 mm",
+      "40 mm",
+      "60 mm"
+    ],
+    1
+  ],
+  [
+    "Uma peça custa R$ 15,00. Quanto custam quatro peças iguais?",
+    [
+      "R$ 45,00",
+      "R$ 30,00",
+      "R$ 60,00",
+      "R$ 75,00"
+    ],
+    2
+  ],
+  [
+    "Uma chapa quadrada possui lado de 5 cm. Qual é seu perímetro?",
+    [
+      "20 cm",
+      "25 cm",
+      "10 cm",
+      "15 cm"
+    ],
+    0
+  ],
+  [
+    "Uma peça cúbica possui arestas de 2 cm. Qual é seu volume?",
+    [
+      "4 cm³",
+      "6 cm³",
+      "12 cm³",
+      "8 cm³"
+    ],
+    3
+  ],
+  [
+    "Um eixo possui 50 mm de comprimento. Após a usinagem, foram retirados 8 mm desse comprimento. Qual é seu comprimento final?",
+    [
+      "58 mm",
+      "42 mm",
+      "48 mm",
+      "40 mm"
+    ],
+    1
+  ],
+  [
+    "Quantos graus correspondem a uma volta completa de uma engrenagem?",
+    [
+      "90°",
+      "180°",
+      "360°",
+      "270°"
+    ],
+    2
+  ],
+  [
+    "Uma caixa contém 100 parafusos. Foram utilizados 25. Quantos restaram?",
+    [
+      "75",
+      "125",
+      "50",
+      "85"
+    ],
+    0
+  ],
+  [
+    "Uma peça retangular possui comprimento de 8 cm e largura de 2 cm. Qual é seu perímetro?",
+    [
+      "10 cm",
+      "16 cm",
+      "18 cm",
+      "20 cm"
+    ],
+    3
+  ],
+  [
+    "Uma barra de aço possui massa de 500 g. Qual é a massa de duas barras iguais?",
+    [
+      "500 g",
+      "1 kg",
+      "2 kg",
+      "5 kg"
+    ],
+    1
+  ],
+  [
+    "Um torneiro produziu 60 peças em uma hora. Quantas peças produziu, em média, por minuto?",
+    [
+      "10",
+      "2",
+      "1",
+      "6"
+    ],
+    2
+  ],
+  [
+    "Uma engrenagem realizou meia volta. Quantos graus ela girou?",
+    [
+      "180°",
+      "90°",
+      "45°",
+      "360°"
+    ],
+    0
+  ],
+  [
+    "Uma peça possui comprimento de 1,5 m. Qual é seu comprimento em centímetros?",
+    [
+      "15 cm",
+      "1.500 cm",
+      "105 cm",
+      "150 cm"
+    ],
+    3
+  ],
+  [
+    "Uma fábrica produziu 200 peças, mas 10% apresentaram defeito. Quantas peças apresentaram defeito?",
+    [
+      "10",
+      "20",
+      "100",
+      "40"
+    ],
+    1
+  ],
+  [
+    "Uma barra possui 3 metros de comprimento. Quantos milímetros ela possui?",
+    [
+      "30 mm",
+      "300 mm",
+      "3.000 mm",
+      "30.000 mm"
+    ],
+    2
+  ],
+  [
+    "Uma máquina precisa de 5 minutos para fabricar uma peça. Quanto tempo levará para fabricar 6 peças?",
+    [
+      "30 minutos",
+      "11 minutos",
+      "25 minutos",
+      "60 minutos"
+    ],
+    0
+  ],
+  [
+    "Uma chapa triangular possui base de 10 cm e altura de 4 cm. Qual é sua área?",
+    [
+      "40 cm²",
+      "14 cm²",
+      "80 cm²",
+      "20 cm²"
+    ],
+    3
+  ],
+  [
+    "Uma peça possui diâmetro de 20 mm. Após a usinagem, seu diâmetro foi reduzido para 16 mm. Qual foi a redução do diâmetro?",
+    [
+      "2 mm",
+      "4 mm",
+      "6 mm",
+      "8 mm"
+    ],
+    1
+  ],
+  [
+    "Uma peça possui densidade de 8 g/cm³ e volume de 10 cm³. Qual é sua massa?",
+    [
+      "18 g",
+      "40 g",
+      "80 g",
+      "800 g"
+    ],
+    2
+  ]
+]
