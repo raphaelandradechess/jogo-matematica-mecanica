@@ -13,14 +13,29 @@ HOST_PASSWORD=os.environ.get("HOST_PASSWORD", "")
 MASCOTS=['robot', 'dragon', 'lion', 'dino', 'ninja', 'astronaut', 'wolf', 'fox', 'tiger', 'shark', 'eagle', 'alien', 'bear', 'panda', 'owl', 'octopus', 'cat', 'dog', 'unicorn', 'frog', 'penguin', 'gorilla', 'raccoon', 'rabbit']
 COLORS=['blue', 'red', 'yellow', 'green', 'purple', 'orange', 'pink', 'gray']
 
+LOOKS={
+    'hair':['none','tuft','mohawk','fringe','curly','long','spikes'],
+    'hair_color':['black','brown','blond','red','pink','blue','purple','white'],
+    'fur':['natural','cream','brown','gray','orange','pink','blue','purple','green'],
+    'accessory':['none','glasses','sunglasses','crown','cap','bow','headphones'],
+    'outfit':['shirt','tie','bowtie','hoodie','overalls'],
+}
+LOOK_DEFAULTS={'hair':'none','hair_color':'brown','fur':'natural','accessory':'none','outfit':'shirt'}
+
 def appearance(r,d,t=None):
-    occupied={v['mascot'] for v in r['teams'].values() if v is not t}
-    mascot=d.get('mascot')
-    color=d.get('color', t['color'] if t else 'blue')
-    if mascot is None: mascot=t['mascot'] if t else next((m for m in MASCOTS if m not in occupied),random.choice(MASCOTS))
+    mascot=d.get('mascot',t['mascot'] if t else 'cat')
+    color=d.get('color',t['color'] if t else 'blue')
     if mascot not in MASCOTS or color not in COLORS: fail('Escolha um personagem e uma cor válidos.')
-    if mascot in occupied and len(occupied)<len(MASCOTS) and (not t or mascot!=t['mascot']): fail('Este personagem já foi escolhido. Selecione outro.')
-    return dict(mascot=mascot,color=color)
+    look={}
+    for k,options in LOOKS.items():
+        v=d.get(k,t.get(k,LOOK_DEFAULTS[k]) if t else LOOK_DEFAULTS[k])
+        if not isinstance(v,str) or v not in options: fail('Personalização inválida.')
+        look[k]=v
+    return dict(mascot=mascot,color=color,**look)
+
+
+def public_look(t):
+    return {k:t.get(k,v) for k,v in LOOK_DEFAULTS.items()}
 
 
 def ips():
@@ -48,19 +63,27 @@ def validate_questions(questions):
         clean.append([q[0].strip(),[x.strip() for x in q[1]],q[2]])
     return clean
 
+def multiplier_tenths(r, streak):
+    return 10 + min(max(streak, 0), 10) if r.get('multipliers', False) else 10
+
+def max_score(r):
+    base = 1500 if r['speed'] and r['duration'] else 1000
+    return sum((base * multiplier_tenths(r, n) + 5)//10 for n in range(1, len(r['questions'])+1))
+
 def reveal(r):
     if r['phase']!='question': return
     r['phase']='reveal'; q=r['questions'][r['index']]; correct=q[2]
     for t in r['teams'].values():
-        a=t.get('answer'); pts=0
+        a=t.get('answer'); pts=0; base=0
         if a is not None and a==correct:
             ratio=max(0,min(1,1-t['elapsed']/r['duration'])) if r['duration'] else 0
-            pts=1000+round(500*ratio) if r['speed'] and r['duration'] else 1000
-            t['score']+=pts; t['correct']+=1
+            base=1000+round(500*ratio) if r['speed'] and r['duration'] else 1000
             t['streak']+=1; t['best_streak']=max(t['best_streak'],t['streak'])
+            pts=(base*multiplier_tenths(r,t['streak'])+5)//10
+            t['score']+=pts; t['correct']+=1
         else:
             t['streak']=0
-        t['earned']=pts
+        t['earned']=pts; t['base_earned']=base
 
 def tick(r):
     if r['phase']=='question' and ((r['deadline'] is not None and now()>=r['deadline']) or (r['teams'] and all(t.get('answer') is not None for t in r['teams'].values()))): reveal(r)
@@ -69,15 +92,15 @@ def next_question(r):
     r['index']+=1
     if r['index']>=len(r['questions']): r['phase']='finished'; return
     r['phase']='question'; r['started']=now(); r['deadline']=r['started']+r['duration'] if r['duration'] else None
-    for t in r['teams'].values(): t.update(answer=None,elapsed=0,earned=0)
+    for t in r['teams'].values(): t.update(answer=None,elapsed=0,earned=0,base_earned=0)
 
 def state(r, role, t=None):
     tick(r); phase=r['phase']; q=r['questions'][r['index']] if 0<=r['index']<len(r['questions']) else None
-    out=dict(title=r.get('title','Matemática Aplicada à Mecânica'),phase=phase,pin=r['pin'],total=len(r['questions']),number=min(r['index']+1,len(r['questions'])),duration=r['duration'],remaining=max(0,r['deadline']-now()) if phase=='question' and r['deadline'] is not None else None,teams=sorted([dict(name=x['name'],mascot=x['mascot'],color=x['color'],score=x['score'],correct=x['correct'],streak=x['streak'],best_streak=x['best_streak'],answered=x.get('answer') is not None,earned=x.get('earned',0)) for x in r['teams'].values()],key=lambda x:-x['score']),count=len(r['teams']),max_score=len(r['questions'])*(1500 if r['speed'] and r['duration'] else 1000))
+    out=dict(title=r.get('title','Matemática Aplicada à Mecânica'),phase=phase,pin=r['pin'],total=len(r['questions']),number=min(r['index']+1,len(r['questions'])),duration=r['duration'],remaining=max(0,r['deadline']-now()) if phase=='question' and r['deadline'] is not None else None,teams=sorted([dict(name=x['name'],mascot=x['mascot'],color=x['color'],**public_look(x),score=x['score'],correct=x['correct'],streak=x['streak'],best_streak=x['best_streak'],answered=x.get('answer') is not None,earned=x.get('earned',0),base_earned=x.get('base_earned',0),multiplier=multiplier_tenths(r,x['streak'])/10) for x in r['teams'].values()],key=lambda x:-x['score']),count=len(r['teams']),multipliers=r.get('multipliers',False),max_score=max_score(r))
     if role=='host': out['links']=[]
     if q and phase in ('question','reveal'): out.update(question=q[0],options=q[1])
     if q and phase=='reveal': out['correct']=q[2]; out['distribution']=[sum(x.get('answer')==i for x in r['teams'].values()) for i in range(4)]
-    if t: out['me']=dict(name=t['name'],mascot=t['mascot'],color=t['color'],score=t['score'],streak=t['streak'],best_streak=t['best_streak'],answer=t.get('answer'),earned=t.get('earned',0))
+    if t: out['me']=dict(name=t['name'],mascot=t['mascot'],color=t['color'],**public_look(t),score=t['score'],streak=t['streak'],best_streak=t['best_streak'],answer=t.get('answer'),earned=t.get('earned',0),base_earned=t.get('base_earned',0),multiplier=multiplier_tenths(r,t['streak'])/10)
     return out
 
 class Handler(BaseHTTPRequestHandler):
@@ -100,7 +123,7 @@ class Handler(BaseHTTPRequestHandler):
             pin=parse_qs(path.query).get('pin',[''])[0]
             with LOCK:
                 available=bool(ROOM and ROOM['pin']==pin and ROOM['phase']=='lobby')
-                used=list(dict.fromkeys(t['mascot'] for t in ROOM['teams'].values())) if available else []
+                used=[]
                 if len(used)==len(MASCOTS): used=[]
             self.send(200,{'available':available,'used':used}); return
         if path.path=='/api/state':
@@ -135,7 +158,7 @@ class Handler(BaseHTTPRequestHandler):
                             indices=list(range(4)); random.shuffle(indices)
                             q[1]=[q[1][i] for i in indices]; q[2]=indices.index(q[2])
                     title=str(d.get('title','Matemática Aplicada à Mecânica')).strip()[:100] or 'Questionário' 
-                    ROOM=dict(title=title,host=token(),pin=str(secrets.randbelow(900000)+100000),phase='lobby',teams={},questions=questions,index=-1,duration=duration,speed=bool(d.get('speed')),deadline=None)
+                    ROOM=dict(title=title,host=token(),pin=str(secrets.randbelow(900000)+100000),phase='lobby',teams={},questions=questions,index=-1,duration=duration,speed=bool(d.get('speed')),multipliers=d.get('multipliers') is True,deadline=None)
                     result={'token':ROOM['host'],'state':state(ROOM,'host')}
                 elif action=='join':
                     if not ROOM or d.get('pin')!=ROOM['pin']: fail('PIN incorreto. Confira o código no projetor.')
