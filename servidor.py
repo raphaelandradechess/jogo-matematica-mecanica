@@ -17,9 +17,9 @@ def appearance(r,d,t=None):
     occupied={v['mascot'] for v in r['teams'].values() if v is not t}
     mascot=d.get('mascot')
     color=d.get('color', t['color'] if t else 'blue')
-    if mascot is None: mascot=t['mascot'] if t else next((m for m in MASCOTS if m not in occupied),None)
+    if mascot is None: mascot=t['mascot'] if t else next((m for m in MASCOTS if m not in occupied),random.choice(MASCOTS))
     if mascot not in MASCOTS or color not in COLORS: fail('Escolha um personagem e uma cor válidos.')
-    if mascot in occupied: fail('Este personagem já foi escolhido. Selecione outro.')
+    if mascot in occupied and len(occupied)<len(MASCOTS) and (not t or mascot!=t['mascot']): fail('Este personagem já foi escolhido. Selecione outro.')
     return dict(mascot=mascot,color=color)
 
 
@@ -97,7 +97,8 @@ class Handler(BaseHTTPRequestHandler):
             pin=parse_qs(path.query).get('pin',[''])[0]
             with LOCK:
                 available=bool(ROOM and ROOM['pin']==pin and ROOM['phase']=='lobby')
-                used=[t['mascot'] for t in ROOM['teams'].values()] if available else []
+                used=list(dict.fromkeys(t['mascot'] for t in ROOM['teams'].values())) if available else []
+                if len(used)==len(MASCOTS): used=[]
             self.send(200,{'available':available,'used':used}); return
         if path.path=='/api/state':
             try:
@@ -138,7 +139,6 @@ class Handler(BaseHTTPRequestHandler):
                     if ROOM['phase']!='lobby': fail('A partida já começou. Use o mesmo celular para reconectar.')
                     name=str(d.get('name','')).strip()[:32]
                     if not name: fail('Digite o nome da equipe.')
-                    if len(ROOM['teams'])>=6: fail('A sala já tem seis equipes.')
                     if any(t['name'].casefold()==name.casefold() for t in ROOM['teams'].values()): fail('Esse nome já está em uso.')
                     k=token(); t=dict(name=name,score=0,correct=0,answer=None,earned=0,**appearance(ROOM,d)); ROOM['teams'][k]=t; result={'token':k,'state':state(ROOM,'team',t)}
                 else:
