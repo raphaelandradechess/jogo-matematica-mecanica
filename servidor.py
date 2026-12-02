@@ -57,6 +57,9 @@ def reveal(r):
             ratio=max(0,min(1,1-t['elapsed']/r['duration'])) if r['duration'] else 0
             pts=1000+round(500*ratio) if r['speed'] and r['duration'] else 1000
             t['score']+=pts; t['correct']+=1
+            t['streak']+=1; t['best_streak']=max(t['best_streak'],t['streak'])
+        else:
+            t['streak']=0
         t['earned']=pts
 
 def tick(r):
@@ -70,11 +73,11 @@ def next_question(r):
 
 def state(r, role, t=None):
     tick(r); phase=r['phase']; q=r['questions'][r['index']] if 0<=r['index']<len(r['questions']) else None
-    out=dict(title=r.get('title','Matemática Aplicada à Mecânica'),phase=phase,pin=r['pin'],total=len(r['questions']),number=min(r['index']+1,len(r['questions'])),duration=r['duration'],remaining=max(0,r['deadline']-now()) if phase=='question' and r['deadline'] is not None else None,teams=sorted([dict(name=x['name'],mascot=x['mascot'],color=x['color'],score=x['score'],correct=x['correct'],answered=x.get('answer') is not None,earned=x.get('earned',0)) for x in r['teams'].values()],key=lambda x:-x['score']),count=len(r['teams']),max_score=len(r['questions'])*(1500 if r['speed'] and r['duration'] else 1000))
+    out=dict(title=r.get('title','Matemática Aplicada à Mecânica'),phase=phase,pin=r['pin'],total=len(r['questions']),number=min(r['index']+1,len(r['questions'])),duration=r['duration'],remaining=max(0,r['deadline']-now()) if phase=='question' and r['deadline'] is not None else None,teams=sorted([dict(name=x['name'],mascot=x['mascot'],color=x['color'],score=x['score'],correct=x['correct'],streak=x['streak'],best_streak=x['best_streak'],answered=x.get('answer') is not None,earned=x.get('earned',0)) for x in r['teams'].values()],key=lambda x:-x['score']),count=len(r['teams']),max_score=len(r['questions'])*(1500 if r['speed'] and r['duration'] else 1000))
     if role=='host': out['links']=[]
     if q and phase in ('question','reveal'): out.update(question=q[0],options=q[1])
     if q and phase=='reveal': out['correct']=q[2]; out['distribution']=[sum(x.get('answer')==i for x in r['teams'].values()) for i in range(4)]
-    if t: out['me']=dict(name=t['name'],mascot=t['mascot'],color=t['color'],score=t['score'],answer=t.get('answer'),earned=t.get('earned',0))
+    if t: out['me']=dict(name=t['name'],mascot=t['mascot'],color=t['color'],score=t['score'],streak=t['streak'],best_streak=t['best_streak'],answer=t.get('answer'),earned=t.get('earned',0))
     return out
 
 class Handler(BaseHTTPRequestHandler):
@@ -121,7 +124,7 @@ class Handler(BaseHTTPRequestHandler):
                     check_password(d)
                     if ROOM and ROOM['phase']!='finished' and tok!=ROOM['host']: fail('Já existe uma sala ativa. Encerre a partida na aba original do professor.')
                     duration=int(d.get('duration',20))
-                    if duration not in (0,10,15,20,30): fail('Tempo inválido.')
+                    if duration not in (0,10,15,20,30,60): fail('Tempo inválido.')
                     questions=validate_questions(d.get('questions',BANK))
                     count=d.get('count',len(questions))
                     if type(count)!=int or not 1<=count<=len(questions): fail('Quantidade de perguntas inválida.')
@@ -140,7 +143,7 @@ class Handler(BaseHTTPRequestHandler):
                     name=str(d.get('name','')).strip()[:32]
                     if not name: fail('Digite o nome da equipe.')
                     if any(t['name'].casefold()==name.casefold() for t in ROOM['teams'].values()): fail('Esse nome já está em uso.')
-                    k=token(); t=dict(name=name,score=0,correct=0,answer=None,earned=0,**appearance(ROOM,d)); ROOM['teams'][k]=t; result={'token':k,'state':state(ROOM,'team',t)}
+                    k=token(); t=dict(name=name,score=0,correct=0,streak=0,best_streak=0,answer=None,earned=0,**appearance(ROOM,d)); ROOM['teams'][k]=t; result={'token':k,'state':state(ROOM,'team',t)}
                 else:
                     role,t=self.auth(tok); r=ROOM; tick(r)
                     if action=='answer':
