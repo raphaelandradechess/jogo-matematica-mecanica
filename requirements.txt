@@ -1,1 +1,2 @@
-# Apenas biblioteca padrão do Python.
+qrcode==8.2
+openpyxl==3.1.5
